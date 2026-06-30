@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell(npx tsc --noEmit 2>&1 | Select-String -Pattern 'error TS' | Select-Object -First 40; Write-Output \\(\"TSC_EXIT=\" + $LASTEXITCODE\\))",
+      "Read(//c/Users/p/Desktop/**)",
+      "Bash(ls -d */)"
+    ],
+    "additionalDirectories": [
+      "c:\\Users\\p\\.claude\\projects\\c--Users-p-Desktop-sstm\\memory"
+    ]
+  }
+}

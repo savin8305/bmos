@@ -1,0 +1,13 @@
+  ▲ Next.js 14.2.33
+  - Local:        http://localhost:3100
+  - Environments: .env.local, .env
+
+ ✓ Starting...
+ ✓ Ready in 4.3s
+ ○ Compiling /api/health ...
+ ✓ Compiled /api/health in 1059ms (108 modules)
+ GET /api/health 200 in 2308ms
+ ○ Compiling /api/integrations/status ...
+ ✓ Compiled /api/integrations/status in 12.1s (1366 modules)
+ GET /api/integrations/status 200 in 15171ms
+ GET /api/health 200 in 385ms

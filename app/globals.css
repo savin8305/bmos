@@ -1,0 +1,256 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 222.2 84% 4.9%;
+    --card: 0 0% 100%;
+    --card-foreground: 222.2 84% 4.9%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222.2 84% 4.9%;
+    --primary: 222.2 47.4% 11.2%;
+    --primary-foreground: 210 40% 98%;
+    --secondary: 210 40% 96.1%;
+    --secondary-foreground: 222.2 47.4% 11.2%;
+    --muted: 210 40% 96.1%;
+    --muted-foreground: 215.4 16.3% 46.9%;
+    --accent: 210 40% 96.1%;
+    --accent-foreground: 222.2 47.4% 11.2%;
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 210 40% 98%;
+    --border: 214.3 31.8% 91.4%;
+    --input: 214.3 31.8% 91.4%;
+    --ring: 222.2 84% 4.9%;
+    --radius: 0.65rem;
+
+    /* Phase 6 "Calm Intelligence" tokens — brand accent + semantic status.
+       (Separate from shadcn's grey `--accent` hover token on purpose.) */
+    --brand: 239 84% 67%; /* #6366F1 indigo */
+    --brand-foreground: 0 0% 100%;
+    --success: 160 84% 39%; /* #10B981 */
+    --warning: 38 92% 50%; /* #F59E0B */
+    --danger: 0 84% 60%; /* #EF4444 */
+    --info: 239 84% 67%; /* indigo */
+
+    /* The sidebar is intentionally dark in both themes. */
+    --sidebar: 222.2 47.4% 11.2%;
+    --sidebar-foreground: 210 40% 98%;
+    --sidebar-accent: 217.2 32.6% 22%;
+  }
+
+  .dark {
+    --background: 222.2 84% 4.9%;
+    --foreground: 210 40% 98%;
+    --card: 222.2 47% 8%;
+    --card-foreground: 210 40% 98%;
+    --popover: 222.2 84% 4.9%;
+    --popover-foreground: 210 40% 98%;
+    --primary: 210 40% 98%;
+    --primary-foreground: 222.2 47.4% 11.2%;
+    --secondary: 217.2 32.6% 17.5%;
+    --secondary-foreground: 210 40% 98%;
+    --muted: 217.2 32.6% 17.5%;
+    --muted-foreground: 215 20.2% 65.1%;
+    --accent: 217.2 32.6% 17.5%;
+    --accent-foreground: 210 40% 98%;
+    --destructive: 0 62.8% 30.6%;
+    --destructive-foreground: 210 40% 98%;
+    --border: 217.2 32.6% 17.5%;
+    --input: 217.2 32.6% 17.5%;
+    --ring: 212.7 26.8% 83.9%;
+
+    /* Slightly brighter semantics so they read on the dark surface. */
+    --brand: 239 90% 72%;
+    --success: 160 72% 45%;
+    --warning: 38 95% 58%;
+    --danger: 0 84% 65%;
+    --info: 239 90% 72%;
+
+    --sidebar: 222.2 47% 6%;
+    --sidebar-foreground: 210 40% 98%;
+    --sidebar-accent: 217.2 32.6% 17.5%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  /* Consistent, visible keyboard focus everywhere (never remove the outline). */
+  :focus-visible {
+    @apply outline-none ring-2 ring-brand ring-offset-2 ring-offset-background;
+  }
+}
+
+/* Shimmer skeleton — used by the Skeleton component for loading states. */
+@keyframes shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+.skeleton-shimmer {
+  background-image: linear-gradient(
+    90deg,
+    hsl(var(--muted)) 25%,
+    hsl(var(--accent)) 50%,
+    hsl(var(--muted)) 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.5s ease-in-out infinite;
+}
+
+/* ---- Premium marketing motion (GPU-accelerated: transform/opacity only) ---- */
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(22px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes float-y {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
+}
+@keyframes draw-in {
+  to { stroke-dashoffset: 0; }
+}
+@keyframes dash-flow {
+  to { stroke-dashoffset: -300; }
+}
+@keyframes node-pulse {
+  0%, 100% { transform: scale(1); opacity: 0.85; }
+  50% { transform: scale(1.18); opacity: 1; }
+}
+@keyframes glow-pulse {
+  0%, 100% { opacity: 0.3; }
+  50% { opacity: 0.65; }
+}
+@keyframes gradient-pan {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+@keyframes spin-slow {
+  to { transform: rotate(360deg); }
+}
+
+/* Scroll-reveal (toggled by the Reveal component's IntersectionObserver). */
+.reveal {
+  opacity: 0;
+  transform: translateY(24px);
+  transition: opacity 0.7s cubic-bezier(0.16, 1, 0.3, 1), transform 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: opacity, transform;
+}
+.reveal.in {
+  opacity: 1;
+  transform: none;
+}
+
+.anim-fade-up { animation: fade-up 0.9s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.anim-float { animation: float-y 6s ease-in-out infinite; }
+.anim-glow { animation: glow-pulse 5s ease-in-out infinite; }
+.svg-node { transform-box: fill-box; transform-origin: center; animation: node-pulse 4s ease-in-out infinite; }
+.svg-edge { stroke-dasharray: 5 9; animation: dash-flow 2.6s linear infinite; }
+.svg-draw { stroke-dasharray: 1200; stroke-dashoffset: 1200; animation: draw-in 2.2s ease-out forwards; }
+.text-gradient-brand {
+  background: linear-gradient(90deg, hsl(var(--brand)), #8b5cf6, #0ea5e9, hsl(var(--brand)));
+  background-size: 250% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: gradient-pan 7s linear infinite;
+}
+
+/* ---- Auth experience motion (GPU-accelerated SVG + glass) ---- */
+@keyframes auth-drift {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  33% { transform: translate(22px, -16px) scale(1.07); }
+  66% { transform: translate(-16px, 14px) scale(0.96); }
+}
+@keyframes auth-rise {
+  from { opacity: 0; transform: translateY(18px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes auth-pulse-ring {
+  0% { transform: scale(0.6); opacity: 0.7; }
+  100% { transform: scale(1.8); opacity: 0; }
+}
+@keyframes auth-sheen {
+  0% { transform: translateX(-120%) skewX(-18deg); }
+  60%, 100% { transform: translateX(220%) skewX(-18deg); }
+}
+.auth-drift { animation: auth-drift 18s ease-in-out infinite; will-change: transform; }
+.auth-rise { animation: auth-rise 0.85s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.auth-ring { transform-box: fill-box; transform-origin: center; animation: auth-pulse-ring 3.4s ease-out infinite; }
+.auth-sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.22) 50%, transparent 70%);
+  animation: auth-sheen 6s ease-in-out infinite;
+  pointer-events: none;
+}
+
+/* Respect reduced-motion: kill animations + transitions app-wide. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Markdown rendering inside the Founder Ask chat bubbles. */
+.prose-chat p {
+  @apply my-2 leading-relaxed;
+}
+.prose-chat p:first-child {
+  @apply mt-0;
+}
+.prose-chat p:last-child {
+  @apply mb-0;
+}
+.prose-chat ul {
+  @apply my-2 list-disc space-y-1 pl-5;
+}
+.prose-chat ol {
+  @apply my-2 list-decimal space-y-1 pl-5;
+}
+.prose-chat strong {
+  @apply font-semibold;
+}
+.prose-chat h1,
+.prose-chat h2,
+.prose-chat h3 {
+  @apply mb-1 mt-3 font-semibold;
+}
+.prose-chat code {
+  @apply rounded bg-black/10 px-1 py-0.5 text-[0.85em] dark:bg-white/10;
+}
+.prose-chat a {
+  @apply text-blue-600 underline dark:text-blue-400;
+}
+
+/* cmdk global search styling */
+[cmdk-group-heading] {
+  @apply px-2 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground;
+}
+[cmdk-item] {
+  cursor: pointer;
+}
+[cmdk-item][data-selected="true"] {
+  @apply bg-accent text-accent-foreground;
+}
+[cmdk-group] {
+  @apply mb-1;
+}
+[cmdk-group]:empty {
+  display: none;
+}

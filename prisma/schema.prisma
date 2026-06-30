@@ -1,0 +1,761 @@
+// Business Memory OS — Prisma schema (Phase 2: PostgreSQL / Supabase)
+//
+// ─────────────────────────────────────────────────────────────────────────────
+// ROLLBACK PLAN (SQLite → here, or here → SQLite)
+// ─────────────────────────────────────────────────────────────────────────────
+// To roll back to the Phase 1 local SQLite setup:
+//   1. datasource db { provider = "sqlite"; url = env("DATABASE_URL") }  (drop directUrl)
+//   2. Set DATABASE_URL="file:./dev.db" in .env
+//   3. Remove the `Json` type on Integration.metadata (SQLite lacks native JSON) —
+//      change it to `String?` and JSON.stringify the value in code.
+//   4. `npm run db:push && npm run db:seed`
+// The new models (Person/Client/Project/KnowledgeNode/KnowledgeEdge/EmailThread/
+// SlackMessage/Integration) are all SQLite-compatible except the Json column noted.
+// No Phase 1 data is lost going forward: we KEEP the denormalized `client`/`project`
+// string columns on Commitment and ADD optional relations beside them.
+// ─────────────────────────────────────────────────────────────────────────────
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL") // pooled (pgbouncer) connection for the app
+  directUrl = env("DIRECT_URL") // direct connection for migrations
+}
+
+model Commitment {
+  id          String    @id @default(cuid())
+  businessId  String?
+  owner       String
+  task        String
+  client      String? // denormalized client name — kept for Phase 1 backwards-compat
+  project     String? // denormalized project name — kept for Phase 1 backwards-compat
+  deadline    DateTime?
+  deadlineRaw String?
+  status      String    @default("open") // open | done | overdue | cancelled
+  priority    String    @default("medium") // low | medium | high
+  confidence  String? // high | medium | low (legacy AI extraction confidence label)
+  sourceText  String?
+  sourceType  String? // meeting | email | chat | whatsapp | slack | gmail | manual
+  sourceQuote String? // exact sentence/message the commitment was extracted from
+
+  // Phase 5 (Trust Layer): denormalized confidence for fast list rendering. The
+  // canonical record lives in AIOutput (linked via AIOutput.linkedEntityId).
+  // `needsReview` is true while a sub-80 extraction has not yet been human-reviewed
+  // (drives the "verify" badge + Review Queue); flips to false on confirm/correct.
+  confidenceScore Int? // 0-100, null for manually-created or legacy rows
+  needsReview     Boolean @default(false)
+
+  // Optional knowledge-graph relations (Phase 2). Denormalized strings above
+  // remain the source of truth for display; these link to canonical entities.
+  personId   String?
+  person     Person?  @relation(fields: [personId], references: [id])
+  clientId   String?
+  clientRef  Client?  @relation(fields: [clientId], references: [id])
+  projectId  String?
+  projectRef Project? @relation(fields: [projectId], references: [id])
+
+  // Phase 9: which meeting this commitment was extracted from (if any).
+  meetingId String?
+  meeting   Meeting? @relation(fields: [meetingId], references: [id])
+
+  // Phase 10: which sales call this commitment was extracted from (if any).
+  salesCallId String?
+  salesCall   SalesCall? @relation(fields: [salesCallId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+  @@index([owner])
+  @@index([clientId])
+  @@index([deadline])
+  @@index([meetingId])
+  @@index([salesCallId])
+  @@index([businessId])
+}
+
+model Person {
+  id           String           @id @default(cuid())
+  businessId  String?
+  name         String
+  email        String?          @unique
+  phone        String?
+  role         String?
+  isEmployee   Boolean          @default(false)
+  createdAt    DateTime         @default(now())
+  commitments  Commitment[]
+  nodes        KnowledgeNode[]
+  salesProfile SalesRepProfile?
+
+  @@index([name])
+  @@index([businessId])
+}
+
+model Client {
+  id          String          @id @default(cuid())
+  businessId  String?
+  name        String
+  email       String?
+  phone       String?
+  industry    String?
+  status      String          @default("active") // active | at-risk | churned
+  riskScore   Int             @default(0) // 0-100
+  createdAt   DateTime        @default(now())
+  projects    Project[]
+  commitments Commitment[]
+  nodes       KnowledgeNode[]
+  invoices    Invoice[]
+
+  @@index([name])
+  @@index([riskScore])
+  @@index([businessId])
+}
+
+model Project {
+  id          String          @id @default(cuid())
+  businessId  String?
+  name        String
+  clientId    String?
+  client      Client?         @relation(fields: [clientId], references: [id])
+  status      String          @default("active") // active | delayed | completed | at-risk
+  startDate   DateTime?
+  endDate     DateTime?
+  createdAt   DateTime        @default(now())
+  commitments Commitment[]
+  nodes       KnowledgeNode[]
+
+  @@index([name])
+  @@index([clientId])
+  @@index([businessId])
+}
+
+model KnowledgeNode {
+  id        String   @id @default(cuid())
+  businessId  String?
+  type      String // person | client | project | commitment | event
+  entityId  String // id of the underlying entity
+  personId  String?
+  person    Person?  @relation(fields: [personId], references: [id])
+  clientId  String?
+  client    Client?  @relation(fields: [clientId], references: [id])
+  projectId String?
+  project   Project? @relation(fields: [projectId], references: [id])
+  createdAt DateTime @default(now())
+
+  fromEdges KnowledgeEdge[] @relation("FromNode")
+  toEdges   KnowledgeEdge[] @relation("ToNode")
+
+  @@unique([type, entityId])
+  @@index([type])
+  @@index([businessId])
+}
+
+model KnowledgeEdge {
+  id           String        @id @default(cuid())
+  businessId  String?
+  fromNodeId   String
+  fromNode     KnowledgeNode @relation("FromNode", fields: [fromNodeId], references: [id], onDelete: Cascade)
+  toNodeId     String
+  toNode       KnowledgeNode @relation("ToNode", fields: [toNodeId], references: [id], onDelete: Cascade)
+  relationship String // assigned_to | belongs_to | depends_on | promised_to | works_with
+  createdAt    DateTime      @default(now())
+
+  @@unique([fromNodeId, toNodeId, relationship])
+  @@index([relationship])
+  @@index([businessId])
+}
+
+model EmailThread {
+  id         String   @id @default(cuid())
+  businessId  String?
+  gmailId    String?  @unique
+  outlookId  String?  @unique
+  source     String   @default("gmail") // "gmail" | "outlook"
+  subject    String
+  from       String
+  to         String
+  body       String
+  receivedAt DateTime
+  processed  Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  @@index([processed])
+  @@index([source])
+  @@index([businessId])
+}
+
+model SlackMessage {
+  id        String   @id @default(cuid())
+  businessId  String?
+  slackId   String?  @unique
+  channel   String
+  user      String
+  text      String
+  timestamp DateTime
+  processed Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([processed])
+  @@index([channel])
+  @@index([businessId])
+}
+
+model Integration {
+  id           String    @id @default(cuid())
+  businessId   String? // Phase 19 Stage 2b: per-tenant — each business connects its own
+  type         String // gmail | slack | outlook | whatsapp
+  accessToken  String
+  refreshToken String?
+  expiresAt    DateTime?
+  metadata     Json? // email address, workspace name, monitored channels, sync state…
+  active       Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@unique([businessId, type])
+  @@index([businessId])
+}
+
+model IngestLog {
+  id         String   @id @default(cuid())
+  businessId  String?
+  rawText    String
+  sourceType String
+  processed  Boolean  @default(false)
+  count      Int      @default(0)
+  createdAt  DateTime @default(now())
+  @@index([businessId])
+}
+
+// --- Phase 3: Revenue & Invoice Intelligence --------------------------------
+
+model Invoice {
+  id            String           @id @default(cuid())
+  businessId  String?
+  invoiceNumber String
+  clientId      String?
+  clientRef     Client?          @relation(fields: [clientId], references: [id])
+  clientName    String // denormalized for display
+  amount        Float
+  currency      String           @default("INR")
+  issueDate     DateTime
+  dueDate       DateTime
+  paidDate      DateTime?
+  status        String           @default("unpaid") // unpaid | partial | paid | overdue | disputed | written_off
+  paidAmount    Float            @default(0)
+  description   String?
+  source        String           @default("manual") // manual | tally | zoho | salesforce
+  externalId    String? // ID in the external system
+  riskScore     Int              @default(0) // 0-100, calculated
+  riskReason    String?
+  followUpCount Int              @default(0)
+  lastFollowUp  DateTime?
+  notes         String?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  payments      PaymentHistory[]
+
+  @@index([status])
+  @@index([clientId])
+  @@index([dueDate])
+  @@index([externalId])
+  @@index([businessId])
+}
+
+model PaymentHistory {
+  id        String   @id @default(cuid())
+  businessId  String?
+  invoiceId String
+  invoice   Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  amount    Float
+  paidAt    DateTime
+  method    String? // bank_transfer | cheque | upi | cash | other
+  reference String?
+  notes     String?
+  createdAt DateTime @default(now())
+
+  @@index([invoiceId])
+  @@index([businessId])
+}
+
+model AnalyticsSnapshot {
+  id                   String   @id @default(cuid())
+  businessId           String?
+  date                 DateTime
+  totalCommitments     Int      @default(0)
+  openCommitments      Int      @default(0)
+  overdueCommitments   Int      @default(0)
+  completedCommitments Int      @default(0)
+  completionRate       Float    @default(0)
+  avgResolutionDays    Float    @default(0)
+  totalInvoiced        Float    @default(0)
+  totalCollected       Float    @default(0)
+  totalOverdue         Float    @default(0)
+  activeClients        Int      @default(0)
+  atRiskClients        Int      @default(0)
+  activeProjects       Int      @default(0)
+  delayedProjects      Int      @default(0)
+  createdAt            DateTime @default(now())
+
+  @@unique([businessId, date])
+  @@index([businessId])
+}
+
+// --- Phase 5: Trust & Confidence Layer --------------------------------------
+// Every AI-extracted or AI-generated output is recorded here with a confidence
+// score, a factor breakdown, and a human-review trail. This is the canonical
+// record of "how sure are we?" that governance and agents (later prompts) rely
+// on. Single-tenant: no businessId column (the app is one business).
+
+model AIOutput {
+  id                 String    @id @default(cuid())
+  businessId  String?
+  outputType         String // commitment_extraction | risk_analysis | briefing | invoice_risk | agent_action_proposal | knowledge_graph_edge
+  sourceType         String // email | whatsapp | slack | meeting | manual | gmail | zoho | tally | client_portal
+  sourceRef          String? // ID of the source record (EmailThread.id, IngestLog.id, …)
+  rawOutput          Json // the actual AI output (extracted commitment data, etc.)
+  confidenceScore    Int // 0-100
+  confidenceFactors  Json // breakdown of why this score was given (ConfidenceFactor[])
+  verificationStatus String    @default("unverified") // unverified | auto_verified | human_verified | human_corrected | rejected
+  verifiedBy         String? // actor who verified ("founder" placeholder until auth exists)
+  verifiedAt         DateTime?
+  correctedOutput    Json? // if a human corrected it, the corrected version
+  linkedEntityId     String? // ID of the Commitment/Invoice/etc. created from this
+  linkedEntityType   String? // Commitment | Invoice | …
+  createdAt          DateTime  @default(now())
+
+  @@index([verificationStatus])
+  @@index([confidenceScore])
+  @@index([linkedEntityType, linkedEntityId])
+  @@index([outputType, sourceType])
+  @@index([businessId])
+}
+
+// --- Phase 5: Governance & Audit Engine -------------------------------------
+// Every change to business data — by a human OR an AI agent — is traceable:
+// who/what, when, why, and the before/after state. Single-tenant: no businessId.
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  businessId  String? // Phase 19 Stage 2b: per-tenant audit trail
+  actorType   String // user | ai_agent | system | integration
+  actorId     String // userId, or agent name like "collections_agent"
+  action      String // create | update | delete | send_email | update_crm | approve | reject | execute_action | rollback
+  entityType  String // Commitment | Invoice | Client | Project | Integration | ApprovalRequest | …
+  entityId    String
+  beforeState Json? // null for creates
+  afterState  Json? // null for deletes
+  reason      String? // why this action was taken (especially for AI actions)
+  ipAddress   String?
+  userAgent   String?
+  approvalId  String? // links to ApprovalRequest if this required approval
+  createdAt   DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([actorType, createdAt])
+  @@index([action, createdAt])
+  @@index([createdAt])
+  @@index([businessId])
+}
+
+model ApprovalRequest {
+  id              String    @id @default(cuid())
+  businessId  String?
+  requestedBy     String // "ai_agent:collections_agent" or a userId
+  actionType      String // send_email | update_crm_field | create_invoice | mark_commitment_done | send_whatsapp_message | create_calendar_event | create_task | update_invoice_status
+  actionPayload   Json // full details of the proposed action
+  reason          String // AI's explanation for why this action is proposed
+  confidenceScore Int? // linked to an AIOutput score if applicable
+  status          String    @default("pending") // pending | approved | rejected | auto_approved | expired
+  reviewedBy      String?
+  reviewedAt      DateTime?
+  reviewNote      String?
+  expiresAt       DateTime // requests expire if not reviewed (default +48h, set in code)
+  executedAt      DateTime?
+  executionResult Json?
+  createdAt       DateTime  @default(now())
+
+  @@index([status, createdAt])
+  @@index([actionType])
+  @@index([businessId])
+}
+
+model ApprovalSettings {
+  id                 String   @id @default(cuid())
+  businessId         String?
+  scope              String   @default("default") // per-tenant singleton key
+  autoApproveActions Json // { "mark_commitment_done": { enabled: true, minConfidence: 85 }, … }
+  approverUserIds    String[] // who can approve (placeholder until auth exists)
+  notifyOnPending    Boolean  @default(true)
+  notifyChannel      String   @default("whatsapp") // whatsapp | email | both
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@unique([businessId, scope])
+  @@index([businessId])
+}
+
+// Per-agent on/off + trigger/threshold overrides (Prompt 3). Default disabled —
+// agents earn autonomy as trust builds. Stats are derived from ApprovalRequest +
+// AuditLog, not stored here.
+model AgentConfig {
+  id         String   @id @default(cuid())
+  businessId String?
+  agentId    String // "collections_agent", "scheduling_agent", … (unique per tenant)
+  enabled    Boolean  @default(false)
+  config     Json? // trigger overrides, e.g. { overdueDays: 5, rateLimitPerDay: 20 }
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([businessId, agentId])
+  @@index([businessId])
+}
+
+// --- Phase 5: Industry Modules ----------------------------------------------
+// Additive: a business with industryModule = null sees none of this. Singleton
+// profile holds the selected module (single-tenant).
+
+model BusinessProfile {
+  id             String   @id @default(cuid())
+  businessId     String?
+  scope          String   @default("default")
+  industryModule String? // manufacturing | logistics | construction | null (generic)
+  businessName   String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([businessId, scope])
+  @@index([businessId])
+}
+
+model MaterialOrder {
+  id                 String    @id @default(cuid())
+  businessId  String?
+  itemName           String
+  quantity           Float     @default(0)
+  unit               String? // kg, units, tons, meters, …
+  vendor             String
+  orderDate          DateTime  @default(now())
+  expectedDate       DateTime?
+  receivedDate       DateTime?
+  status             String    @default("ordered") // ordered | in_transit | delivered | delayed | cancelled
+  projectId          String?
+  cost               Float?
+  linkedCommitmentId String?
+  createdAt          DateTime  @default(now())
+
+  @@index([status])
+  @@index([projectId])
+  @@index([businessId])
+}
+
+model SiteUpdate {
+  id            String   @id @default(cuid())
+  businessId  String?
+  projectId     String
+  date          DateTime @default(now())
+  progressPct   Float? // 0-100 overall completion estimate
+  workDone      String
+  issues        String?
+  weatherImpact String? // construction-specific
+  photos        String[]
+  reportedBy    String
+  source        String   @default("manual") // manual | whatsapp
+  createdAt     DateTime @default(now())
+
+  @@index([projectId, date])
+  @@index([businessId])
+}
+
+model Vehicle {
+  id            String   @id @default(cuid())
+  businessId  String?
+  name          String // "Truck KA-01-1234"
+  type          String?
+  status        String   @default("available") // available | in_use | maintenance
+  currentDriver String?
+  currentTripId String?
+  createdAt     DateTime @default(now())
+
+  @@index([status])
+  @@index([businessId])
+}
+
+model DeliveryTrip {
+  id                 String    @id @default(cuid())
+  businessId  String?
+  vehicleId          String?
+  driver             String?
+  origin             String
+  destination        String
+  clientId           String?
+  scheduledDate      DateTime
+  departedAt         DateTime?
+  arrivedAt          DateTime?
+  status             String    @default("scheduled") // scheduled | in_transit | delivered | delayed | failed
+  delayReason        String?
+  linkedCommitmentId String?
+  createdAt          DateTime  @default(now())
+
+  @@index([status])
+  @@index([scheduledDate])
+  @@index([businessId])
+}
+
+// --- Phase 6: Notifications -------------------------------------------------
+// Single-tenant. Most rows are auto-derived alerts (overdue / due-today /
+// needs-review / at-risk / pending-approvals) deduped by `key`; ad-hoc event
+// notifications (created by future agent hooks) leave `key` null. Dismissal is
+// soft so a re-sync of a still-active alert the user dismissed won't nag.
+model Notification {
+  id          String   @id @default(cuid())
+  businessId  String?
+  key         String? // dedup key for derived alerts (unique per tenant); null for ad-hoc
+  type        String // critical | warning | ai | success | info
+  title       String
+  description String?
+  linkTo      String?
+  read        Boolean  @default(false)
+  dismissed   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([businessId, key])
+  @@index([dismissed, read])
+  @@index([createdAt])
+  @@index([businessId])
+}
+
+// --- Phase 8.2: Persisted predictions + accuracy feedback loop --------------
+// Single-tenant. A snapshot persists the live predictions (deduped by `key`);
+// resolution marks each correct/wrong over time, feeding PredictionAccuracy —
+// the data moat that makes predictions sharpen for THIS business.
+model Prediction {
+  id          String    @id @default(cuid())
+  businessId  String?
+  key         String // dedup per tenant: health | churn:<id> | deadline:<id> | warning:<id>
+  type        String // health | churn_risk | deadline_risk | early_warning
+  entityType  String?
+  entityId    String?
+  title       String
+  detail      String?
+  confidence  Int       @default(0)
+  probability Int? // 0-100 (for risk-style predictions)
+  horizonDays Int       @default(30)
+  status      String    @default("active") // active | resolved | expired
+  wasCorrect  Boolean? // set on resolution
+  resolvedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([businessId, key])
+  @@index([type, status])
+  @@index([status, confidence])
+  @@index([businessId])
+}
+
+model PredictionAccuracy {
+  id             String   @id @default(cuid())
+  businessId     String?
+  predictionType String
+  totalMade      Int      @default(0)
+  correct        Int      @default(0)
+  wrong          Int      @default(0)
+  accuracyRate   Float    @default(0)
+  lastUpdated    DateTime @updatedAt
+
+  @@unique([businessId, predictionType])
+  @@index([businessId])
+}
+
+// --- Phase 9: Meeting intelligence (single-tenant) --------------------------
+// Unified across Zoom / Google Meet / Teams / manual upload. Transcript text is
+// kept inline (transcriptRaw); S3/Supabase Storage offload is deferred.
+model Meeting {
+  id               String    @id @default(cuid())
+  businessId  String?
+  platform         String // zoom | google_meet | teams | upload | manual
+  externalId       String? // platform-specific meeting ID
+  title            String?
+  organizer        String?
+  participants     Json? // [{ name, email, joinedAt, leftAt }]
+  scheduledStart   DateTime?
+  actualStart      DateTime?
+  actualEnd        DateTime?
+  duration         Int? // seconds
+  recordingUrl     String?
+  transcriptRaw    String? // raw transcript text
+  transcriptFormat String? // vtt | srt | json | gmeet | plain
+  status           String    @default("pending") // pending | downloading | transcribing | extracting | processed | failed | no_recording
+  processingError  String?
+  summary          String?
+  keyDecisions     Json?
+  keyTopics        Json?
+  commitmentCount  Int       @default(0)
+  calendarEventId  String?
+  createdAt        DateTime  @default(now())
+  processedAt      DateTime?
+  commitments      Commitment[]
+
+  @@index([platform])
+  @@index([status])
+  @@index([scheduledStart])
+  @@index([businessId])
+}
+
+model CalendarEvent {
+  id          String   @id @default(cuid())
+  businessId  String?
+  platform    String // google | microsoft | zoom
+  externalId  String
+  title       String
+  description String?
+  organizer   String?
+  attendees   Json? // [{ name, email, responseStatus }]
+  startTime   DateTime
+  endTime     DateTime
+  isRecurring Boolean  @default(false)
+  recurringId String?
+  meetingUrl  String?
+  meetingId   String?
+  clientId    String?
+  projectId   String?
+  location    String?
+  status      String   @default("upcoming") // upcoming | in_progress | completed | cancelled
+  syncedAt    DateTime @default(now())
+  createdAt   DateTime @default(now())
+
+  @@unique([platform, externalId])
+  @@index([startTime])
+  @@index([businessId])
+}
+
+// --- Phase 19 (Stage 1): Accounts, tenancy & plans --------------------------
+// A Business is the tenant. Users sign in and belong to a Business. The plan on
+// the Business drives feature gating (see lib/plans.ts). Per-tenant data
+// isolation (businessId on every data model) lands in Stage 2.
+model Business {
+  id          String    @id @default(cuid())
+  name        String
+  plan        String    @default("trial") // trial | starter | pro | enterprise
+  planStatus  String    @default("active") // active | past_due | canceled
+  trialEndsAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  users       User[]
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  passwordHash String
+  name         String?
+  role         String    @default("owner") // owner | admin | member
+  businessId   String
+  business     Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  createdAt    DateTime  @default(now())
+  lastLoginAt  DateTime?
+
+  @@index([businessId])
+}
+
+// --- Phase 10: Sales Call Intelligence (single-tenant, like every other model) ---
+// A call is a SOURCE OF COMMITMENTS, same as emails/meetings. External platform
+// integrations (Callyzer/Exotel/MyOperator/JustCall) are inert until configured;
+// the paste/upload/manual path works with zero setup.
+model SalesCall {
+  id             String       @id @default(cuid())
+  businessId  String?
+  platform       String // callyzer | exotel | myoperator | justcall | cloudtalk | aircall | ringcentral | upload | whatsapp_voice | in_person | manual
+  externalId     String?
+  direction      String       @default("outbound") // inbound | outbound
+  salesRepId     String?
+  salesRepName   String?
+  clientPhone    String?
+  clientId       String?
+  clientName     String?
+  duration       Int? // seconds
+  startedAt      DateTime?
+  endedAt        DateTime?
+  recordingUrl   String?
+  recordingLocal String?
+  transcriptRaw  String?
+  status         String       @default("pending") // pending | downloading | transcribing | extracting | processed | failed | no_recording
+  processingError String?
+  summary        String?
+  sentiment      String? // enthusiastic | positive | neutral | cautious | negative
+  sentimentScore Int? // -100..100
+  outcome        String? // interested | follow_up | not_interested | won | lost
+  keyTopics      Json?
+  objections     Json?
+  clientCommitments Json? // commitments the CLIENT made (stored, not tracked as tasks)
+  followUpDate   DateTime?
+  commitments    Commitment[]
+  createdAt      DateTime     @default(now())
+  processedAt    DateTime?
+
+  @@index([platform])
+  @@index([clientId])
+  @@index([salesRepId])
+  @@index([startedAt])
+  @@index([businessId])
+}
+
+model SalesRepProfile {
+  id                   String    @id @default(cuid())
+  businessId  String?
+  personId             String    @unique
+  person               Person    @relation(fields: [personId], references: [id], onDelete: Cascade)
+  totalCalls           Int       @default(0)
+  totalCallDuration    Int       @default(0)
+  avgCallDuration      Float     @default(0)
+  commitmentsMade      Int       @default(0)
+  commitmentsFulfilled Int       @default(0)
+  commitmentMissRate   Float     @default(0)
+  avgFollowUpDays      Float     @default(0)
+  dealsWon             Int       @default(0)
+  dealsLost            Int       @default(0)
+  winRate              Float     @default(0)
+  avgDealDuration      Float     @default(0)
+  sentimentTrend       Json?
+  bestCallHours        Json?
+  commonObjections     Json?
+  coachingInsights     Json?
+  lastAnalyzed         DateTime?
+  createdAt            DateTime  @default(now())
+  @@index([businessId])
+}
+
+model DealTimeline {
+  id               String    @id @default(cuid())
+  businessId  String?
+  clientId         String    @unique
+  events           Json // chronological [{ type, date, summary, sentiment, commitments }]
+  dealStatus       String    @default("active") // active | won | lost | stalled | at_risk
+  lastContact      DateTime?
+  daysSinceContact Int?
+  sentimentJourney Json? // [{ date, sentiment, score }]
+  riskScore        Int       @default(0)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  @@index([businessId])
+}
+
+model CallPlatformConfig {
+  id         String    @id @default(cuid())
+  businessId String?
+  platform   String // callyzer | exotel | myoperator | justcall | ... (unique per tenant)
+  apiKey     String?
+  apiSecret  String?
+  webhookUrl String?
+  metadata   Json?
+  active     Boolean   @default(true)
+  lastSyncAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@unique([businessId, platform])
+  @@index([businessId])
+}
