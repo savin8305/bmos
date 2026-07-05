@@ -2,6 +2,7 @@ import { Brain, Target, HeartHandshake, ShieldCheck } from "lucide-react";
 import { MarketingShell } from "@/components/marketing/MarketingShell";
 import { MarketingHero, Section, FeatureCard, CTABand, StatRow } from "@/components/marketing/sections";
 import { Reveal } from "@/components/marketing/Reveal";
+import { BusinessGraphDemo } from "@/components/marketing/BusinessGraphDemo";
 
 export const metadata = { title: "About — BizMemory" };
 
@@ -35,6 +36,16 @@ export default function AboutPage() {
             { value: "₹0", label: "To start" },
           ]}
         />
+      </Section>
+
+      <Section
+        eyebrow="The idea"
+        title="One brain for your whole company"
+        subtitle="Not another app to check. A single memory that holds every person, client, project and promise — and shows you exactly where the risk is. Click a node to explore."
+      >
+        <Reveal delay={120}>
+          <BusinessGraphDemo />
+        </Reveal>
       </Section>
 
       <Section eyebrow="What we believe" title="Our principles">

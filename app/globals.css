@@ -165,6 +165,23 @@
   animation: gradient-pan 7s linear infinite;
 }
 
+/* ---- Marketing mind-map demo (edges draw in, pills settle) ---- */
+@keyframes mm-edge-in {
+  from { stroke-dashoffset: 600; opacity: 0; }
+  to { stroke-dashoffset: 0; opacity: 1; }
+}
+@keyframes mm-pill-in {
+  from { opacity: 0; transform: translateX(-10px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+.mm-edge {
+  stroke-dasharray: 600;
+  animation: mm-edge-in 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.mm-pill {
+  animation: mm-pill-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
 /* ---- Auth experience motion (GPU-accelerated SVG + glass) ---- */
 @keyframes auth-drift {
   0%, 100% { transform: translate(0, 0) scale(1); }

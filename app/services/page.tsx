@@ -14,6 +14,8 @@ import {
 } from "lucide-react";
 import { MarketingShell } from "@/components/marketing/MarketingShell";
 import { MarketingHero, Section, FeatureCard, CTABand } from "@/components/marketing/sections";
+import { BusinessGraphDemo } from "@/components/marketing/BusinessGraphDemo";
+import { Reveal } from "@/components/marketing/Reveal";
 
 export const metadata = { title: "Services — BizMemory" };
 
@@ -50,6 +52,16 @@ export default function ServicesPage() {
             <FeatureCard key={s.title} icon={s.icon} title={s.title} desc={s.desc} delay={(i % 3) * 80} />
           ))}
         </div>
+      </Section>
+
+      <Section
+        eyebrow="One connected brain"
+        title="Every service feeds the same graph"
+        subtitle="These aren't twelve dashboards. Each service writes into one shared memory — so a call, a chat and an invoice all land on the same client. Click a node to see it."
+      >
+        <Reveal delay={120}>
+          <BusinessGraphDemo />
+        </Reveal>
       </Section>
 
       <CTABand title="See it work on your data." subtitle="Connect a channel or paste a transcript — watch commitments appear in seconds." />

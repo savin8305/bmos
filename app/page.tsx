@@ -15,6 +15,7 @@ import {
 import { MarketingShell } from "@/components/marketing/MarketingShell";
 import { Reveal } from "@/components/marketing/Reveal";
 import { PainSolution } from "@/components/marketing/PainSolution";
+import { BusinessGraphDemo } from "@/components/marketing/BusinessGraphDemo";
 import { cn } from "@/lib/utils";
 
 export const metadata = {
@@ -27,6 +28,7 @@ export default function LandingPage() {
   return (
     <MarketingShell>
       <Hero />
+      <LiveGraphShowcase />
       <TrustStrip />
       <Statement />
       <PainSolution />
@@ -196,6 +198,64 @@ function InsightPill({
     >
       {children}
     </div>
+  );
+}
+
+/* ------------------------------------------------------- Live graph showcase */
+
+function LiveGraphShowcase() {
+  return (
+    <section className="relative overflow-hidden border-t border-border bg-muted/30">
+      <div className="pointer-events-none absolute inset-0 -z-10">
+        <div className="absolute left-1/2 top-0 size-[560px] -translate-x-1/2 rounded-full bg-brand/10 blur-[130px]" />
+      </div>
+      <div className="mx-auto max-w-6xl px-5 py-20 md:py-24">
+        <Reveal className="mx-auto max-w-2xl text-center">
+          <span className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-xs font-medium text-brand">
+            <Network className="size-3.5" /> Live product · try it right here
+          </span>
+          <h2 className="mt-4 text-3xl font-bold tracking-tight md:text-4xl">
+            Your whole business, as a <span className="text-gradient-brand">living graph.</span>
+          </h2>
+          <p className="mt-3 text-muted-foreground">
+            Every client, person, project and promise — connected, and colour-coded by risk. Click any
+            node to open its intelligence panel. This is the real interface, running on sample data.
+          </p>
+        </Reveal>
+
+        <Reveal delay={120} className="mt-12">
+          <BusinessGraphDemo />
+        </Reveal>
+
+        <Reveal delay={200} className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-3 text-xs text-muted-foreground">
+          <LegendDot color="#0EA5E9" label="Clients" />
+          <LegendDot color="#6366F1" label="People" />
+          <LegendDot color="#8B5CF6" label="Projects" />
+          <span className="hidden h-4 w-px bg-border sm:block" />
+          <LegendRing color="#10B981" label="On track" />
+          <LegendRing color="#F59E0B" label="Watch" />
+          <LegendRing color="#EF4444" label="Critical" />
+        </Reveal>
+      </div>
+    </section>
+  );
+}
+
+function LegendDot({ color, label }: { color: string; label: string }) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <span className="size-2.5 rounded-full" style={{ backgroundColor: color }} />
+      {label}
+    </span>
+  );
+}
+
+function LegendRing({ color, label }: { color: string; label: string }) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <span className="size-2.5 rounded-full border-2 bg-transparent" style={{ borderColor: color }} />
+      {label}
+    </span>
   );
 }
 
